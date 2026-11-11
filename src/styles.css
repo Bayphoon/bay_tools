@@ -143,9 +143,11 @@ a { color: inherit; text-decoration: none; }
 .startup.error h1 { margin: 0; font-size: 20px; }
 .startup.error p { color: var(--danger); }
 
-.home-page { height: 100%; min-height: 600px; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 18px; }
-.home-summary-grid { flex: 0 0 150px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 14px; margin-bottom: 14px; }
-.home-summary-grid > * { min-width: 0; height: 150px; }
+.home-page { height: 100%; min-height: 600px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; padding-bottom: 18px; }
+.home-editor-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.home-editor-toolbar .home-editor-switch button { min-height: 33px; font-size: 13px; }
+.home-save-actions { display: flex; align-items: center; gap: 8px; }
+.home-editor { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .dashboard-card, .tool-panel, .list-section, .settings-section { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px color-mix(in srgb, #000 8%, transparent); }
 .dashboard-card { padding: 16px; }
 .home-summary-card { display: grid; grid-template-rows: 20px 34px minmax(0, 1fr); gap: 10px; padding: 14px; overflow: hidden; }
@@ -177,15 +179,8 @@ a { color: inherit; text-decoration: none; }
 .mini-color-values { min-width: 0; display: grid; gap: 4px; color: var(--muted); font: 11px "Cascadia Code", monospace; }
 .mini-color-values span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .color-mini-result .color-chip { flex: 0 0 auto; align-self: center; }
-.json-mini-card { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0; }
-.json-mini-toolbar { flex: 0 0 auto; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 7px 10px; border-bottom: 1px solid var(--border); }
 .json-auto-format { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; white-space: nowrap; cursor: pointer; user-select: none; }
 .json-auto-format input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); cursor: pointer; }
-.json-mini-note { margin-left: auto; color: var(--muted); font-size: 11px; }
-.json-mini-note.pending, .json-mini-note.saving { color: var(--warning); }
-.json-mini-note.error, .json-mini-note.conflict { color: var(--danger); }
-.json-mini-note.saved { color: var(--success); }
-.json-mini-card .scratch-monaco, .json-mini-card .tree-panel { flex: 1; min-height: 0; height: auto; border: 0; border-radius: 0 0 9px 9px; overflow: hidden; }
 .valid-state, .invalid-state { display: inline-flex; align-items: center; gap: 4px; color: var(--success); font-size: 11px; }
 .invalid-state { color: var(--danger); }
 
@@ -539,6 +534,7 @@ a { color: inherit; text-decoration: none; }
 .compare-toolbar code { max-width: 300px; overflow: hidden; text-overflow: ellipsis; color: var(--accent); font-size: 11px; }
 .diff-count { color: var(--muted); font-size: 11px; }
 .json-panes { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(400px, 1fr); gap: 1px; border: 1px solid var(--border); background: var(--border); overflow-x: auto; overflow-y: hidden; }
+.json-panes[data-pane-count="1"] { grid-auto-columns: minmax(0, 1fr); }
 .json-panes[data-pane-count="2"] { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .json-panes[data-pane-count="3"] { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(360px, 1fr)); }
 .json-pane { min-width: 0; display: flex; flex-direction: column; background: #0b1020; overflow: hidden; }
@@ -917,9 +913,6 @@ a { color: inherit; text-decoration: none; }
 
 @media (max-width: 980px) {
   .page { padding-left: 18px; padding-right: 18px; }
-  .home-page { height: auto; min-height: 100%; overflow: auto; }
-  .home-summary-grid { flex: none; grid-template-columns: 1fr; grid-auto-rows: 150px; }
-  .json-mini-card { flex: 0 0 520px; }
   .two-column-tools { grid-template-columns: 1fr; }
   .color-result { grid-template-columns: 1fr; }
   .color-preview { height: 120px; }

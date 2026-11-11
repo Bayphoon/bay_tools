@@ -73,11 +73,11 @@ export interface JsonWorkspace extends JsonWorkspaceSummary {
 }
 
 export interface JsonScratchpad {
-  schemaVersion: 1
+  schemaVersion: 2
   updatedAt: string
   revision: number
-  text: string
-  mode: JsonViewMode
+  panes: JsonPane[]
+  diffSelection?: JsonDiffSelection
   autoFormat: boolean
 }
 
@@ -148,6 +148,10 @@ export interface MarkdownUiState {
   mode: 'source' | 'preview' | 'split'
   tocOpen: boolean
   syncScroll: boolean
+}
+
+export interface MarkdownScratchpad extends MarkdownUiState {
+  content: string
 }
 
 export interface ManagedMarkdownFolder {
@@ -569,6 +573,8 @@ export interface LocalBridge {
   deleteJsonFolder(id: string): Promise<void>
   getJsonScratchpad(): Promise<JsonScratchpad>
   updateJsonScratchpad(scratchpad: JsonScratchpad): Promise<JsonScratchpad>
+  getMarkdownScratchpad(): Promise<MarkdownScratchpad>
+  updateMarkdownScratchpad(scratchpad: MarkdownScratchpad): Promise<MarkdownScratchpad>
   getColors(): Promise<ColorState>
   updateColors(state: ColorState): Promise<ColorState>
   selectDirectory(): Promise<string | null>

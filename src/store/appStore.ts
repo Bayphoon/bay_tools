@@ -1,18 +1,12 @@
 import { create } from 'zustand'
-import type { AppSettings, CodeCardLibrary, ConfigTableState, JsonFolder, JsonScratchpad, JsonWorkspaceSummary, LanguageSourceSummary, ManagedMarkdownLibrary, MarkdownSourceTree } from '../../shared/types'
-import { ApiError, localBridge } from '../lib/api'
-
-type JsonScratchpadPatch = Partial<Pick<JsonScratchpad, 'text' | 'mode' | 'autoFormat'>>
-type JsonScratchpadSaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error' | 'conflict'
+import type { AppSettings, CodeCardLibrary, ConfigTableState, JsonFolder, JsonWorkspaceSummary, LanguageSourceSummary, ManagedMarkdownLibrary, MarkdownSourceTree } from '../../shared/types'
+import { localBridge } from '../lib/api'
 
 interface AppState {
   ready: boolean
   loading: boolean
   error?: string
   settings?: AppSettings
-  jsonScratchpad?: JsonScratchpad
-  jsonScratchpadSaveStatus: JsonScratchpadSaveStatus
-  jsonScratchpadSaveError?: string
   jsonFolders: JsonFolder[]
   jsonWorkspaces: JsonWorkspaceSummary[]
   languageSources: LanguageSourceSummary[]
@@ -30,56 +24,14 @@ interface AppState {
   refreshCodeCards(): Promise<void>
   refreshConfigTables(): Promise<void>
   saveSettings(settings: AppSettings): Promise<void>
-  updateJsonScratchpad(patch: JsonScratchpadPatch): void
   setMarkdownDirty(value: boolean): void
   setFileWorkbenchDirty(value: boolean): void
 }
 
-export const useAppStore = create<AppState>((set, get) => {
-  let scratchpadSaveTimer: number | undefined
-  let scratchpadSaveInFlight = false
-  let scratchpadNeedsSave = false
-
-  const scheduleScratchpadSave = () => {
-    if (scratchpadSaveTimer) window.clearTimeout(scratchpadSaveTimer)
-    scratchpadSaveTimer = window.setTimeout(() => void persistScratchpad(), 500)
-  }
-
-  async function persistScratchpad(): Promise<void> {
-    if (scratchpadSaveInFlight) {
-      scratchpadNeedsSave = true
-      return
-    }
-    const snapshot = get().jsonScratchpad
-    if (!snapshot) return
-    scratchpadSaveInFlight = true
-    scratchpadNeedsSave = false
-    set({ jsonScratchpadSaveStatus: 'saving', jsonScratchpadSaveError: undefined })
-    try {
-      const saved = await localBridge.updateJsonScratchpad(snapshot)
-      const hasNewerChanges = scratchpadNeedsSave
-      set((state) => ({
-        jsonScratchpad: state.jsonScratchpad ? { ...state.jsonScratchpad, revision: saved.revision, updatedAt: saved.updatedAt } : saved,
-        jsonScratchpadSaveStatus: hasNewerChanges ? 'pending' : 'saved',
-        jsonScratchpadSaveError: undefined,
-      }))
-    } catch (error) {
-      const conflict = error instanceof ApiError && error.status === 409
-      scratchpadNeedsSave = false
-      set({
-        jsonScratchpadSaveStatus: conflict ? 'conflict' : 'error',
-        jsonScratchpadSaveError: conflict ? '草稿已在其他窗口中修改' : error instanceof Error ? error.message : '自动保存失败',
-      })
-    } finally {
-      scratchpadSaveInFlight = false
-      if (scratchpadNeedsSave) scheduleScratchpadSave()
-    }
-  }
-
+export const useAppStore = create<AppState>((set) => {
   return {
     ready: false,
     loading: false,
-    jsonScratchpadSaveStatus: 'idle',
     jsonFolders: [],
     jsonWorkspaces: [],
     languageSources: [],
@@ -89,9 +41,8 @@ export const useAppStore = create<AppState>((set, get) => {
     bootstrap: async () => {
       set({ loading: true, error: undefined })
       try {
-        const [settings, jsonScratchpad, jsonFolders, jsonWorkspaces, languageSources, markdownTrees, managedMarkdown, codeCards, configTables] = await Promise.all([
+        const [settings, jsonFolders, jsonWorkspaces, languageSources, markdownTrees, managedMarkdown, codeCards, configTables] = await Promise.all([
           localBridge.getSettings(),
-          localBridge.getJsonScratchpad(),
           localBridge.listJsonFolders(),
           localBridge.listJsonWorkspaces(),
           localBridge.listLanguageSources(),
@@ -100,7 +51,7 @@ export const useAppStore = create<AppState>((set, get) => {
           localBridge.getCodeCardLibrary(),
           localBridge.getConfigTableState(),
         ])
-        set({ ready: true, loading: false, settings, jsonScratchpad, jsonScratchpadSaveStatus: 'idle', jsonFolders, jsonWorkspaces, languageSources, markdownTrees, managedMarkdown, codeCards, configTables })
+        set({ ready: true, loading: false, settings, jsonFolders, jsonWorkspaces, languageSources, markdownTrees, managedMarkdown, codeCards, configTables })
       } catch (error) {
         set({ ready: true, loading: false, error: error instanceof Error ? error.message : '初始化失败' })
       }
@@ -115,13 +66,6 @@ export const useAppStore = create<AppState>((set, get) => {
     refreshCodeCards: async () => set({ codeCards: await localBridge.getCodeCardLibrary() }),
     refreshConfigTables: async () => set({ configTables: await localBridge.getConfigTableState() }),
     saveSettings: async (settings) => set({ settings: await localBridge.updateSettings(settings) }),
-    updateJsonScratchpad: (patch) => {
-      const current = get().jsonScratchpad
-      if (!current) return
-      set({ jsonScratchpad: { ...current, ...patch }, jsonScratchpadSaveStatus: 'pending', jsonScratchpadSaveError: undefined })
-      scratchpadNeedsSave = true
-      scheduleScratchpadSave()
-    },
     setMarkdownDirty: (markdownDirty) => set({ markdownDirty }),
     setFileWorkbenchDirty: (fileWorkbenchDirty) => set({ fileWorkbenchDirty }),
   }

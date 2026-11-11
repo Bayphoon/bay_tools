@@ -38,6 +38,7 @@ import type {
   ManagedMarkdownFolder,
   ManagedMarkdownLibrary,
   MarkdownDocument,
+  MarkdownScratchpad,
   MarkdownSource,
   MarkdownSourceTree,
   MarkdownTreeNode,
@@ -72,6 +73,15 @@ interface LegacyJsonWorkspace extends JsonWorkspaceSummary {
   rightText: string
   leftView: JsonViewMode
   rightView: JsonViewMode
+}
+
+interface LegacyJsonScratchpad {
+  schemaVersion: 1
+  revision: number
+  updatedAt: string
+  text: string
+  mode: JsonViewMode
+  autoFormat: boolean
 }
 
 interface MarkdownSourceFile {
@@ -190,11 +200,10 @@ function createJsonPane(title: string, text = '{\n  \n}', view: JsonViewMode = '
 
 function defaultJsonScratchpad(): JsonScratchpad {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     updatedAt: now(),
     revision: 1,
-    text: '{\n  "project": "BayTools",\n  "local": true\n}',
-    mode: 'text',
+    panes: [createJsonPane('JSON 1', '{}')],
     autoFormat: false,
   }
 }
@@ -222,11 +231,20 @@ function validateJsonWorkspace(workspace: JsonWorkspace): JsonWorkspace {
   if (workspace.schemaVersion !== 2 || !Array.isArray(workspace.panes)) {
     throw new AppError(400, 'INVALID_JSON_WORKSPACE', 'JSON 工作区数据格式无效')
   }
-  if (workspace.panes.length < JSON_WORKSPACE_MIN_PANES || workspace.panes.length > JSON_WORKSPACE_MAX_PANES) {
-    throw new AppError(400, 'INVALID_JSON_PANE_COUNT', `JSON 面板数量必须为 ${JSON_WORKSPACE_MIN_PANES}～${JSON_WORKSPACE_MAX_PANES} 个`)
+  const panes = validateJsonPanes(workspace.panes, JSON_WORKSPACE_MIN_PANES)
+  const { basePaneId, targetPaneId } = workspace.diffSelection ?? {}
+  if (basePaneId === targetPaneId || !panes.some((pane) => pane.id === basePaneId) || !panes.some((pane) => pane.id === targetPaneId)) {
+    throw new AppError(400, 'INVALID_JSON_DIFF_SELECTION', 'JSON Diff 面板选择无效')
+  }
+  return { ...workspace, panes }
+}
+
+function validateJsonPanes(panes: JsonPane[], minimum: number): JsonPane[] {
+  if (panes.length < minimum || panes.length > JSON_WORKSPACE_MAX_PANES) {
+    throw new AppError(400, 'INVALID_JSON_PANE_COUNT', `JSON 面板数量必须为 ${minimum}～${JSON_WORKSPACE_MAX_PANES} 个`)
   }
   const ids = new Set<string>()
-  const panes = workspace.panes.map((pane, index) => {
+  return panes.map((pane, index) => {
     if (!pane || typeof pane.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(pane.id) || ids.has(pane.id)) {
       throw new AppError(400, 'INVALID_JSON_PANE', 'JSON 面板 ID 无效或重复')
     }
@@ -234,13 +252,8 @@ function validateJsonWorkspace(workspace: JsonWorkspace): JsonWorkspace {
       throw new AppError(400, 'INVALID_JSON_PANE', 'JSON 面板内容或视图无效')
     }
     ids.add(pane.id)
-    return { ...pane, title: pane.title?.trim() || `JSON ${index + 1}` }
+    return { ...pane, title: typeof pane.title === 'string' && pane.title.trim() ? pane.title.trim() : `JSON ${index + 1}` }
   })
-  const { basePaneId, targetPaneId } = workspace.diffSelection ?? {}
-  if (!ids.has(basePaneId) || !ids.has(targetPaneId) || basePaneId === targetPaneId) {
-    throw new AppError(400, 'INVALID_JSON_DIFF_SELECTION', 'JSON Diff 面板选择无效')
-  }
-  return { ...workspace, panes }
 }
 
 function copyJsonWorkspaceContent(source: JsonWorkspace, target: JsonWorkspace): JsonWorkspace {
@@ -324,6 +337,8 @@ export class BayToolsStore {
   private readonly settingsPath: string
   private readonly jsonIndexPath: string
   private readonly jsonScratchpadPath: string
+  private readonly markdownScratchpadPath: string
+  private scratchpadWrites: Promise<unknown> = Promise.resolve()
   private readonly workspaceRoot: string
   private readonly recentColorsPath: string
   private readonly savedColorsPath: string
@@ -345,6 +360,7 @@ export class BayToolsStore {
     this.settingsPath = join(this.docRoot, 'settings.json')
     this.jsonIndexPath = join(this.docRoot, 'json', 'index.json')
     this.jsonScratchpadPath = join(this.docRoot, 'json', 'home-scratchpad.json')
+    this.markdownScratchpadPath = join(this.docRoot, 'markdown', 'home-scratchpad.json')
     this.workspaceRoot = join(this.docRoot, 'json', 'workspaces')
     this.recentColorsPath = join(this.docRoot, 'color', 'recent.json')
     this.savedColorsPath = join(this.docRoot, 'color', 'saved.json')
@@ -376,6 +392,9 @@ export class BayToolsStore {
     await this.ensureJson(this.settingsPath, defaultSettings())
     await this.ensureJson(this.jsonIndexPath, { schemaVersion: 2, updatedAt: now(), revision: 1, folders: [], items: [] } satisfies JsonIndex)
     await this.ensureJson(this.jsonScratchpadPath, defaultJsonScratchpad())
+    await this.ensureJson(this.markdownScratchpadPath, {
+      schemaVersion: 1, updatedAt: now(), revision: 1, content: '', mode: 'split', tocOpen: true, syncScroll: true,
+    } satisfies MarkdownScratchpad)
     await this.ensureJson(this.recentColorsPath, { schemaVersion: 1, updatedAt: now(), revision: 1, recent: [] })
     await this.ensureJson(this.savedColorsPath, { schemaVersion: 1, updatedAt: now(), revision: 1, saved: [] })
     await this.ensureJson(this.markdownSourcesPath, { schemaVersion: 1, updatedAt: now(), revision: 1, sources: [] } satisfies MarkdownSourceFile)
@@ -402,22 +421,60 @@ export class BayToolsStore {
   }
 
   async getJsonScratchpad(): Promise<JsonScratchpad> {
-    const value = await readJson<JsonScratchpad>(this.jsonScratchpadPath)
-    if (value.schemaVersion !== 1 || typeof value.text !== 'string' || !['text', 'tree'].includes(value.mode) || typeof value.autoFormat !== 'boolean') {
-      throw new AppError(500, 'INVALID_JSON_SCRATCHPAD', '主页 JSON 草稿文件格式无效')
+    const value = await readJson<JsonScratchpad | LegacyJsonScratchpad>(this.jsonScratchpadPath)
+    if (value.schemaVersion === 2 && Array.isArray(value.panes) && value.panes.length && typeof value.autoFormat === 'boolean') return value
+    if (value.schemaVersion === 1 && typeof value.text === 'string' && ['text', 'tree'].includes(value.mode) && typeof value.autoFormat === 'boolean') {
+      const { revision, updatedAt, text, mode, autoFormat } = value
+      return {
+        schemaVersion: 2, revision, updatedAt, autoFormat,
+        panes: [{ id: '00000000-0000-4000-8000-000000000001', title: 'JSON 1', text, view: mode }],
+      }
     }
-    return value
+    throw new AppError(500, 'INVALID_JSON_SCRATCHPAD', '主页 JSON 草稿文件格式无效')
   }
 
-  async updateJsonScratchpad(next: JsonScratchpad): Promise<JsonScratchpad> {
-    const current = await this.getJsonScratchpad()
-    if (current.revision !== next.revision) throw new ConflictError('主页 JSON 草稿已在其他窗口中修改', current)
-    if (typeof next.text !== 'string' || !['text', 'tree'].includes(next.mode) || typeof next.autoFormat !== 'boolean') {
+  updateJsonScratchpad(next: JsonScratchpad): Promise<JsonScratchpad> {
+    if (next?.schemaVersion !== 2 || !Array.isArray(next.panes) || typeof next.autoFormat !== 'boolean') {
       throw new AppError(400, 'INVALID_JSON_SCRATCHPAD', '主页 JSON 草稿内容或视图无效')
     }
-    const value = { ...next, schemaVersion: 1 as const, revision: next.revision + 1, updatedAt: now() }
-    await writeJson(this.jsonScratchpadPath, value)
-    return value
+    const panes = validateJsonPanes(next.panes, 1)
+    const { diffSelection } = next
+    if (diffSelection && (diffSelection.basePaneId === diffSelection.targetPaneId
+      || !panes.some((pane) => pane.id === diffSelection.basePaneId)
+      || !panes.some((pane) => pane.id === diffSelection.targetPaneId))) {
+      throw new AppError(400, 'INVALID_JSON_DIFF_SELECTION', 'JSON Diff 面板选择无效')
+    }
+    return this.saveScratchpad(this.jsonScratchpadPath, () => this.getJsonScratchpad(), {
+      schemaVersion: 2, panes, autoFormat: next.autoFormat, diffSelection,
+      revision: next.revision, updatedAt: next.updatedAt,
+    })
+  }
+
+  getMarkdownScratchpad(): Promise<MarkdownScratchpad> {
+    return readJson<MarkdownScratchpad>(this.markdownScratchpadPath)
+  }
+
+  updateMarkdownScratchpad(next: MarkdownScratchpad): Promise<MarkdownScratchpad> {
+    if (next?.schemaVersion !== 1 || typeof next.content !== 'string' || !['source', 'preview', 'split'].includes(next.mode)
+      || typeof next.tocOpen !== 'boolean' || typeof next.syncScroll !== 'boolean') {
+      throw new AppError(400, 'INVALID_MARKDOWN_SCRATCHPAD', '主页文档草稿内容或视图无效')
+    }
+    const { content, mode, tocOpen, syncScroll, revision, updatedAt } = next
+    return this.saveScratchpad(this.markdownScratchpadPath, () => this.getMarkdownScratchpad(), {
+      schemaVersion: 1, content, mode, tocOpen, syncScroll, revision, updatedAt,
+    })
+  }
+
+  private saveScratchpad<T extends { revision: number; updatedAt: string }>(path: string, read: () => Promise<T>, next: T): Promise<T> {
+    const operation = this.scratchpadWrites.catch(() => undefined).then(async () => {
+      const current = await read()
+      if (current.revision !== next.revision) throw new ConflictError('草稿已在其他窗口中修改', current)
+      const value = { ...next, revision: current.revision + 1, updatedAt: now() }
+      await writeJson(path, value)
+      return value
+    })
+    this.scratchpadWrites = operation
+    return operation
   }
 
   private async getJsonIndex(): Promise<JsonIndex> {

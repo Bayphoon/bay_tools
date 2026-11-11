@@ -40,14 +40,32 @@ describe('BayToolsStore', () => {
     expect((await store.getSettings()).sidebar.hiddenTabs).toEqual(['markdown', 'data-sync'])
   })
 
-  it('persists the home JSON scratchpad including incomplete JSON text', async () => {
+  it('loads a legacy home JSON draft and saves all panes in its scratchpad file', async () => {
+    const path = join(root, 'Doc', 'json', 'home-scratchpad.json')
+    await writeFile(path, JSON.stringify({
+      schemaVersion: 1, revision: 3, updatedAt: '2026-11-11T00:00:00.000Z', text: '{', mode: 'tree', autoFormat: true,
+    }))
     const scratchpad = await store.getJsonScratchpad()
-    expect(scratchpad.mode).toBe('text')
-    const saved = await store.updateJsonScratchpad({ ...scratchpad, text: '{', mode: 'tree', autoFormat: true })
+    expect(scratchpad).toMatchObject({ revision: 3, autoFormat: true, panes: [{ text: '{', view: 'tree' }] })
+    const second = { id: randomUUID(), title: 'JSON 2', text: '[1,2]', view: 'text' } as const
+    const saved = await store.updateJsonScratchpad({ ...scratchpad, panes: [...scratchpad.panes, second] })
     expect(saved.revision).toBe(scratchpad.revision + 1)
-    expect(await store.getJsonScratchpad()).toMatchObject({ text: '{', mode: 'tree', autoFormat: true })
-    expect(JSON.parse(await readFile(join(root, 'Doc', 'json', 'home-scratchpad.json'), 'utf8'))).toMatchObject({ schemaVersion: 1, text: '{' })
+    expect(await store.getJsonScratchpad()).toEqual(saved)
+    expect(JSON.parse(await readFile(path, 'utf8'))).toMatchObject({ schemaVersion: 2, panes: saved.panes })
+    expect(await store.listJsonWorkspaces()).toEqual([])
     await expect(store.updateJsonScratchpad(scratchpad)).rejects.toBeInstanceOf(ConflictError)
+  })
+
+  it('persists the home Markdown scratchpad independently and rejects overlapping stale writes', async () => {
+    const scratchpad = await store.getMarkdownScratchpad()
+    const [saved, stale] = await Promise.allSettled([
+      store.updateMarkdownScratchpad({ ...scratchpad, content: '# 草稿', mode: 'source' }),
+      store.updateMarkdownScratchpad({ ...scratchpad, content: '# 旧窗口' }),
+    ])
+    expect(saved).toMatchObject({ status: 'fulfilled' })
+    expect(stale).toMatchObject({ status: 'rejected', reason: expect.any(ConflictError) })
+    expect(await new BayToolsStore(root).getMarkdownScratchpad()).toMatchObject({ content: '# 草稿', mode: 'source' })
+    expect((await store.getManagedMarkdownLibrary()).documents).toEqual([])
   })
 
   it('creates, trashes, and restores JSON workspaces', async () => {

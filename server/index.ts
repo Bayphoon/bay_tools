@@ -7,7 +7,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
 import openBrowser from 'open'
-import type { AppSettings, BookmarkCreateInput, BookmarkLayout, BookmarkUpdateInput, CodeCardSearchMode, CodeCardWorkspace, ColorState, ConfigTableCellSearchMode, ConfigTableSearchMode, FileWorkbenchMetadataPatch, FileWorkbenchTextDocument, JsonScratchpad, JsonWorkspace, ManagedMarkdownDocument, MarkdownDocument, MarkdownUiState, ShortcutLocation } from '../shared/types.js'
+import type { AppSettings, BookmarkCreateInput, BookmarkLayout, BookmarkUpdateInput, CodeCardSearchMode, CodeCardWorkspace, ColorState, ConfigTableCellSearchMode, ConfigTableSearchMode, FileWorkbenchMetadataPatch, FileWorkbenchTextDocument, JsonScratchpad, JsonWorkspace, ManagedMarkdownDocument, MarkdownDocument, MarkdownScratchpad, MarkdownUiState, ShortcutLocation } from '../shared/types.js'
 import { BOOKMARK_ICON_MAX_UPLOAD_SIZE, CODE_CARD_IMAGE_MAX_UPLOAD_SIZE, FILE_WORKBENCH_MAX_UPLOAD_SIZE } from '../shared/types.js'
 import { AppError } from './errors.js'
 import { LanguageStore } from './languageStore.js'
@@ -31,7 +31,7 @@ const personalDataManager = new PersonalDataManager(projectRoot)
 const codeCardStore = new CodeCardStore(projectRoot)
 const configTableStore = new ConfigTableStore(projectRoot)
 const bookmarkStore = new BookmarkStore(projectRoot)
-const apiVersion = 29
+const apiVersion = 30
 const sourceVersion = process.env.BAYTOOLS_SOURCE_VERSION ?? null
 const serviceId = randomBytes(16).toString('hex')
 const sessionToken = randomBytes(32).toString('base64url')
@@ -89,6 +89,8 @@ app.put<{ Body: AppSettings }>('/api/settings', async (request) => store.updateS
 
 app.get('/api/json-scratchpad', async () => store.getJsonScratchpad())
 app.put<{ Body: JsonScratchpad }>('/api/json-scratchpad', async (request) => store.updateJsonScratchpad(request.body))
+app.get('/api/markdown-scratchpad', async () => store.getMarkdownScratchpad())
+app.put<{ Body: MarkdownScratchpad }>('/api/markdown-scratchpad', async (request) => store.updateMarkdownScratchpad(request.body))
 
 app.get('/api/json-workspaces', async () => store.listJsonWorkspaces())
 app.get('/api/json-folders', async () => store.listJsonFolders())
