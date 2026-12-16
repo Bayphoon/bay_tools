@@ -36,7 +36,7 @@ describe('server status payload', () => {
     expect(() => parseServerStatusPayload({})).toThrow('顶层必须是数组')
     expect(() => parseServerStatusPayload([{ server_id: '', season_days: {} }])).toThrow('server_id')
     expect(() => parseServerStatusPayload([{ server_id: 'a', running_status: 1, season_days: {} }])).toThrow('running_status')
-    expect(() => parseServerStatusPayload([{ server_id: 'a', season_days: null }])).toThrow('season_days')
+    expect(parseServerStatusPayload([{ server_id: 'a', season_days: null }])[0]?.season_days).toEqual({})
     expect(() => parseServerStatusPayload([{ server_id: 'a', season_days: [] }])).toThrow('season_days')
     expect(parseServerStatusPayload([{ server_id: 'a', season_days: '' }])[0]?.season_days).toEqual({})
     expect(parseServerStatusPayload([{ server_id: 'a', season_days: '   ' }])[0]?.season_days).toEqual({})

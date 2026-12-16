@@ -75,7 +75,7 @@ export function parseServerStatusPayload(payload: unknown): ServerStatusRecord[]
       server_id: serverId,
       running_status: normalizeRunningStatus(stringField(record, 'running_status', index)),
       season_days: parseSeasonDays(
-        record.season_days === undefined || (typeof record.season_days === 'string' && record.season_days.trim() === '')
+        record.season_days == null || (typeof record.season_days === 'string' && record.season_days.trim() === '')
           ? {}
           : record.season_days,
         index,
