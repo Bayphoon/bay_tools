@@ -18,6 +18,8 @@ const PersonalDataPage = lazy(() => import('./pages/PersonalDataPage').then((mod
 const ConfigTablesPage = lazy(() => import('./pages/ConfigTablesPage').then((module) => ({ default: module.ConfigTablesPage })))
 const BookmarksPage = lazy(() => import('./pages/BookmarksPage').then((module) => ({ default: module.BookmarksPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })))
+const AndroidPage = lazy(() => import('./pages/AndroidPage').then((module) => ({ default: module.AndroidPage })))
+const ReviewsPage = lazy(() => import('./pages/ReviewsPage').then((module) => ({ default: module.ReviewsPage })))
 
 export default function App() {
   const { ready, error, settings, bootstrap } = useAppStore()
@@ -44,6 +46,9 @@ export default function App() {
       <Route path="code-cards/:id" element={<CodeCardsPage />} />
       <Route path="data-sync" element={<PersonalDataPage />} />
       <Route path="settings" element={<SettingsPage />} />
+      <Route path="android" element={<AndroidPage />} />
+      <Route path="reviews" element={<ReviewsPage />} />
+      <Route path="reviews/:id" element={<ReviewsPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Route>
   </Routes></Suspense>

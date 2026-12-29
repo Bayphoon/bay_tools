@@ -49,6 +49,8 @@ import type {
   TrashItem,
 } from '../../shared/types'
 import type { TranslationConfig, TranslationEntry, TranslationEvent, TranslationInput } from '../../shared/translation'
+import type { AdminReview, ReviewInput, ReviewList } from '../../shared/review'
+import type { AndroidOperations } from '../../shared/android'
 
 export class ApiError extends Error {
   constructor(public readonly status: number, public readonly code?: string, public readonly details?: unknown, message = '请求失败') {
@@ -180,6 +182,31 @@ export const translationApi = {
       if (!complete) throw new Error('翻译连接中断，本次译文可能不完整，请重试')
     } finally { await reader.cancel().catch(() => undefined); reader.releaseLock() }
   },
+}
+
+function androidOperation<K extends keyof AndroidOperations>(name: K) {
+  return (input: AndroidOperations[K]['input']) =>
+    request<AndroidOperations[K]['output']>('/api/android/' + name, { method: 'POST', body: JSON.stringify(input) })
+}
+
+export const androidApi = {
+  devices: androidOperation('devices'),
+  connect: androidOperation('connect'),
+  execute: androidOperation('execute'),
+  changes: androidOperation('changes'),
+  push: androidOperation('push'),
+  preflight: androidOperation('preflight'),
+  capture: androidOperation('capture'),
+}
+
+export const reviewApi = {
+  list: () => request<ReviewList>('/api/reviews', { cache: 'no-store' }),
+  get: (id: string) => request<AdminReview>(`/api/reviews/${encodeURIComponent(id)}`, { cache: 'no-store' }),
+  create: (input: ReviewInput) => request<AdminReview>('/api/reviews', { method: 'POST', body: JSON.stringify(input) }),
+  update: (id: string, input: ReviewInput) => request<AdminReview>(`/api/reviews/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
+  share: (id: string, address: string, hours: number) => request<AdminReview>(`/api/reviews/${encodeURIComponent(id)}/share`, { method: 'POST', body: JSON.stringify({ address, hours }) }),
+  stop: (id: string) => request<AdminReview>(`/api/reviews/${encodeURIComponent(id)}/stop`, { method: 'POST', body: '{}' }),
+  lock: (id: string, readOnly: boolean) => request<AdminReview>(`/api/reviews/${encodeURIComponent(id)}/lock`, { method: 'POST', body: JSON.stringify({ readOnly }) }),
 }
 
 export const localBridge: LocalBridge = {

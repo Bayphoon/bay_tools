@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Bookmark, Braces, ChevronDown, ChevronRight, Clock3, CloudUpload, File, FileCode2, FileSpreadsheet, Files, FileImage, FileText, Folder, FolderOpen, Home, Languages, MessageSquareText, MoreHorizontal, Palette, PanelsTopLeft, Plus, Server, Settings, Table2, Trash2 } from 'lucide-react'
+import { Bookmark, Braces, ChevronDown, ChevronRight, ClipboardCheck, Clock3, CloudUpload, File, FileCode2, FileSpreadsheet, Files, FileImage, FileText, Folder, FolderOpen, Home, Languages, MessageSquareText, MoreHorizontal, Palette, PanelsTopLeft, Plus, Server, Settings, Smartphone, Table2, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import type { CodeCardFolder, CodeCardWorkspaceSummary, FileWorkbenchPreviewKind, JsonFolder, JsonWorkspaceSummary, ManagedMarkdownDocumentSummary, ManagedMarkdownFolder, ManagedMarkdownLibrary, MarkdownTreeNode } from '../../shared/types'
@@ -503,6 +503,8 @@ export function Sidebar() {
       {isToolVisible('timestamp') && <NavLink to="/timestamp" className="nav-row" style={toolStyle('timestamp')}><span className="nav-root-icon"><Clock3 size={16} /></span><span>Timestamp</span></NavLink>}
       {isToolVisible('color') && <NavLink to="/color" className="nav-row" style={toolStyle('color')}><span className="nav-root-icon"><Palette size={16} /></span><span>颜色格式转换</span></NavLink>}
       {isToolVisible('translation') && <NavLink to="/translation" className="nav-row" style={toolStyle('translation')}><span className="nav-root-icon"><MessageSquareText size={16} /></span><span>翻译</span></NavLink>}
+      {isToolVisible('reviews') && <NavLink to="/reviews" className="nav-row" style={toolStyle('reviews')}><span className="nav-root-icon"><ClipboardCheck size={16} /></span><span>协作确认</span></NavLink>}
+      {isToolVisible('android') && <NavLink to="/android" className="nav-row" style={toolStyle('android')}><span className="nav-root-icon"><Smartphone size={16} /></span><span>安卓调试</span></NavLink>}
       {isToolVisible('language') && <div className="nav-group" style={toolStyle('language')}>
         <div className="nav-parent">
           <button className={languageActive ? 'active' : undefined} aria-current={languageActive ? 'page' : undefined} aria-expanded={languageOpen} onClick={() => void selectGroup('language')}><span className="nav-root-icon"><Languages size={16} /></span><span>多语言查询</span>{languageOpen ? <ChevronDown className="nav-chevron" size={14} /> : <ChevronRight className="nav-chevron" size={14} />}</button>

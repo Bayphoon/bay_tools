@@ -1,0 +1,114 @@
+// In-memory UnityMCP method body. See review-capture.mjs for the generated, task-specific header.
+if (!Application.isPlaying || EditorApplication.isPaused ||
+    !System.String.Equals(Application.dataPath.Replace('\\','/'),projectAssets,System.StringComparison.OrdinalIgnoreCase))
+    return "The configured project must be playing.";
+var panelObject=GameObject.Find(panelPath);
+if (panelObject==null) return "Waiting for the target panel";
+var panel=panelObject.transform;
+var scrollNode=panel.Find(scrollPath);
+var scroll=scrollNode==null ? null : scrollNode.GetComponent<UnityEngine.UI.ScrollRect>();
+if (scroll==null || !scroll.isActiveAndEnabled || scroll.viewport==null) return "Viewport unavailable";
+if (scroll.velocity.sqrMagnitude>4) return "Wait until the list has stopped moving";
+var initial=scroll.verticalNormalizedPosition;
+var width=Screen.width;
+var height=Screen.height;
+var frames=new System.Collections.Generic.List<string>();
+var used=new System.Collections.Generic.HashSet<int>();
+var targets=new float[]{1f,0f};
+int pass=0;
+int after=Time.frameCount+3;
+bool captured=false;
+bool moved=false;
+var expires=EditorApplication.timeSinceStartup+16;
+var invariant=System.Globalization.CultureInfo.InvariantCulture;
+System.Func<RectTransform,Camera,Bounds,Rect> project=(rt,cam,bounds)=>{
+    var lo=bounds.min; var hi=bounds.max;
+    var points=new [] {lo,hi,new Vector3(lo.x,hi.y,0),new Vector3(hi.x,lo.y,0)};
+    var min=new Vector2(float.MaxValue,float.MaxValue);
+    var max=new Vector2(float.MinValue,float.MinValue);
+    foreach (var corner in points) {
+        var p=RectTransformUtility.WorldToScreenPoint(cam,rt.TransformPoint(corner));
+        min=Vector2.Min(min,p); max=Vector2.Max(max,p);
+    }
+    return Rect.MinMaxRect(min.x,height-max.y,max.x,height-min.y);
+};
+System.Func<RectTransform,Rect> layout=rt=>{
+    var canvas=rt.GetComponentInParent<Canvas>().rootCanvas;
+    var cam=canvas.renderMode==RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+    return project(rt,cam,new Bounds(rt.rect.center,rt.rect.size));
+};
+System.Func<int,string> measure=i=>{
+    var rt=panel.Find(paths[i]) as RectTransform;
+    if(rt==null || !rt.gameObject.activeInHierarchy) return null;
+    var cr=rt.GetComponent<CanvasRenderer>();
+    var cv=rt.GetComponentInParent<Canvas>();
+    if (cr==null || cr.cull || cr.GetInheritedAlpha()<0.1f || cv==null || !cv.isActiveAndEnabled) return null;
+    var cam=cv.rootCanvas.renderMode==RenderMode.ScreenSpaceOverlay ? null : cv.rootCanvas.worldCamera;
+    if (cv.rootCanvas.renderMode!=RenderMode.ScreenSpaceOverlay && (cam==null || !cam.isActiveAndEnabled)) return null;
+    foreach(var g in rt.GetComponents<UnityEngine.UI.Graphic>()){
+        if(!g.isActiveAndEnabled || g.color.a<0.1f) continue;
+        var prop=g.GetType().GetProperty("text");
+        if(prop==null || prop.PropertyType!=typeof(string))continue;
+        var text=(string)prop.GetValue(g,null);
+        if(text!=texts[i] && text!="@@"+texts[i])continue;
+        var box=layout(rt);
+        var glyphs=g.GetType().GetProperty("textBounds");
+        if(glyphs!=null && glyphs.PropertyType==typeof(Bounds)){
+            var bounds=(Bounds)glyphs.GetValue(g,null);
+            if (bounds.size.x>0 && bounds.size.y>0) box=project(rt,cam,bounds);
+        }
+        if(box.width<2 || box.height<2 || box.xMin<0 || box.yMin<0 || box.xMax>width || box.yMax>height) return null;
+        foreach(var mask in rt.GetComponentsInParent<UnityEngine.UI.RectMask2D>()){
+            if(!mask.isActiveAndEnabled) continue;
+            var clip=layout((RectTransform)mask.transform);
+            if(box.xMin<clip.xMin-2 || box.yMin<clip.yMin-2 || box.xMax>clip.xMax+2 || box.yMax>clip.yMax+2) return null;
+        }
+        float pad=Mathf.Max(4,height*.005f);
+        return string.Format(invariant,"[{0},{1},{2},{3},{4}]",i,Mathf.Max(0,Mathf.FloorToInt(box.xMin-pad)),Mathf.Max(0,Mathf.FloorToInt(box.yMin-pad)),Mathf.Min(width,Mathf.CeilToInt(box.xMax+pad)),Mathf.Min(height,Mathf.CeilToInt(box.yMax+pad)));
+    }
+    return null;
+};
+EditorApplication.CallbackFunction tick=null;
+System.Action<string> finish=reason=>{
+    EditorApplication.update-=tick;
+    if (moved && scroll!=null && scroll.isActiveAndEnabled && Application.isPlaying &&
+        Mathf.Abs(scroll.verticalNormalizedPosition-targets[Mathf.Min(pass,targets.Length-1)])<0.005f)
+        scroll.verticalNormalizedPosition=initial;
+    SessionState.SetString(job,"{\"status\":\""+reason+"\",\"width\":"+width+",\"height\":"+height+",\"frames\":["+string.Join(",",frames.ToArray())+"]}");
+};
+tick=()=>{
+    try {
+        if (!Application.isPlaying || panel==null || !panel.gameObject.activeInHierarchy || scroll==null ||
+            !scroll.isActiveAndEnabled || Screen.width!=width || Screen.height!=height ||
+            EditorApplication.timeSinceStartup>expires) { finish("interrupted"); return; }
+        if (Time.frameCount<after) return;
+        if (Mathf.Abs(scroll.verticalNormalizedPosition-targets[pass])>.005f) {finish("scroll-changed");return;}
+        if (!captured){
+            var boxes=new System.Collections.Generic.List<string>();
+            for(int i=0;i<paths.Length;++i) {
+                if(used.Contains(i)) continue;
+                var mark=measure(i);
+                if(mark==null) continue;
+                used.Add(i);
+                boxes.Add(mark);
+            }
+            if (boxes.Count>0){
+                ScreenCapture.CaptureScreenshot(prefix+pass+".png");
+                frames.Add("{\"index\":"+pass+",\"boxes\":["+string.Join(",",boxes.ToArray())+"]}");
+            }
+            captured=true;
+            after=Time.frameCount+3;
+            return;
+        }
+        if(used.Count==paths.Length || pass+1==targets.Length || scroll.content.rect.height<=scroll.viewport.rect.height){finish("complete");return;}
+        pass++;
+        moved=true;
+        scroll.verticalNormalizedPosition=targets[pass];
+        after=Time.frameCount+4;
+        captured=false;
+    } catch (System.Exception e) { finish("error-"+e.GetType().Name); }
+};
+SessionState.SetString(job,"{\"status\":\"capturing\"}");
+if (Mathf.Abs(initial-targets[0])>.005f){moved=true;scroll.verticalNormalizedPosition=targets[0];}
+EditorApplication.update+=tick;
+return "Capture scheduled";

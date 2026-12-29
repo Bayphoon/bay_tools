@@ -21,6 +21,8 @@ import { TranslationStore } from './translationStore.js'
 import { registerTranslationRoutes } from './translationRoutes.js'
 import { CodeCardStore } from './codeCardStore.js'
 import { ConfigTableStore } from './configTableStore.js'
+import { registerReviewRoutes } from './reviewRoutes.js'
+import { registerAndroidRoutes } from './androidRoutes.js'
 import { BookmarkStore } from './bookmarkStore.js'
 
 const projectRoot = process.cwd()
@@ -31,7 +33,7 @@ const personalDataManager = new PersonalDataManager(projectRoot)
 const codeCardStore = new CodeCardStore(projectRoot)
 const configTableStore = new ConfigTableStore(projectRoot)
 const bookmarkStore = new BookmarkStore(projectRoot)
-const apiVersion = 30
+const apiVersion = 31
 const sourceVersion = process.env.BAYTOOLS_SOURCE_VERSION ?? null
 const serviceId = randomBytes(16).toString('hex')
 const sessionToken = randomBytes(32).toString('base64url')
@@ -83,6 +85,8 @@ app.setErrorHandler((error, _request, reply) => {
 
 app.get('/api/session', async () => ({ token: sessionToken, apiVersion, sourceVersion, serviceId }))
 registerTranslationRoutes(app, new TranslationStore(projectRoot))
+const reviews = registerReviewRoutes(app, projectRoot, languageStore)
+registerAndroidRoutes(app, reviews.store)
 
 app.get('/api/settings', async () => store.getSettings())
 app.put<{ Body: AppSettings }>('/api/settings', async (request) => store.updateSettings(request.body))
@@ -502,6 +506,7 @@ export async function buildApp(options?: { serveFrontend?: boolean }) {
   // 主存储初始化会清理整个 Doc 下遗留的原子写入临时文件，必须先于其他存储执行。
   await store.init()
   await Promise.all([languageStore.init(), serverStatusStore.init(), codeCardStore.init(), configTableStore.init(), bookmarkStore.init()])
+  await reviews.store.init()
   if (options?.serveFrontend) await registerFrontend()
   return app
 }
@@ -519,6 +524,7 @@ async function start(): Promise<void> {
     }
     throw error
   }
+  await reviews.listener.restore()
   if (shouldOpen) await openBrowser(address)
 }
 

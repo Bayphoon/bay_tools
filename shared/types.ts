@@ -1,6 +1,6 @@
 export type ThemeMode = 'light' | 'dark' | 'manual' | 'solar'
 
-export const SIDEBAR_TOOL_IDS = ['bookmarks', 'json', 'markdown', 'code-cards', 'files', 'config-tables', 'timestamp', 'color', 'translation', 'language', 'server-status'] as const
+export const SIDEBAR_TOOL_IDS = ['bookmarks', 'json', 'markdown', 'code-cards', 'files', 'config-tables', 'timestamp', 'color', 'translation', 'language', 'server-status', 'reviews', 'android'] as const
 export type SidebarToolId = typeof SIDEBAR_TOOL_IDS[number]
 export const SIDEBAR_TOGGLEABLE_IDS = [...SIDEBAR_TOOL_IDS, 'data-sync'] as const
 export type SidebarTabId = typeof SIDEBAR_TOGGLEABLE_IDS[number]

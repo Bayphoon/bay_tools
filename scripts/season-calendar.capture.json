@@ -1,0 +1,36 @@
+{
+  "panelPath": "UISeasonCalendar/Root/Panel",
+  "scrollPath": "content/p_weekly_comp/ScrollView",
+  "items": [
+    {
+      "id": "CAL-01",
+      "text": "赛季手册",
+      "path": "top/TitleGroup/TitleText"
+    },
+    {
+      "id": "CAL-02",
+      "text": "特殊情报",
+      "path": "p_btn_rules/p_text_rules"
+    },
+    {
+      "id": "WEEK-01",
+      "text": "周",
+      "path": "content/p_weekly_comp/p_text_week"
+    },
+    {
+      "id": "WEEK-02",
+      "text": "本周大事件",
+      "path": "content/p_weekly_comp/ScrollView/Viewport/Content/event_title/p_text_event_title"
+    },
+    {
+      "id": "WEEK-03",
+      "text": "本周开放活动",
+      "path": "content/p_weekly_comp/ScrollView/Viewport/Content/activity_title/p_text_open_activity_title"
+    },
+    {
+      "id": "WEEK-04",
+      "text": "查看当前活动",
+      "path": "content/p_weekly_comp/ScrollView/Viewport/Content/p_btn_view_more_event/p_text_view_more_event"
+    }
+  ]
+}

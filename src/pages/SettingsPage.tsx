@@ -13,7 +13,7 @@ import { moveSidebarTool, normalizeSidebarToolOrder } from '../lib/sidebarOrder'
 
 const formatSize = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / 1024 / 1024).toFixed(1)} MiB`
 const sidebarToolLabels: Record<SidebarToolId, string> = {
-  bookmarks: '书签', json: 'JSON 工具', markdown: '文档', 'code-cards': '代码段', files: '文件工作台', 'config-tables': '配置表', timestamp: 'Timestamp', color: '颜色格式转换', translation: '翻译', language: '多语言查询', 'server-status': '服务器状态',
+  bookmarks: '书签', json: 'JSON 工具', markdown: '文档', 'code-cards': '代码段', files: '文件工作台', 'config-tables': '配置表', timestamp: 'Timestamp', color: '颜色格式转换', translation: '翻译', language: '多语言查询', 'server-status': '服务器状态', reviews: '协作确认', android: '安卓调试',
 }
 
 export function SettingsPage() {

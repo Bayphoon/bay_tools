@@ -37,6 +37,11 @@ function normalizeUrl(input: string): URL {
   return url
 }
 
+function sourceFileName(url: URL): string {
+  const name = basename(url.pathname) || 'language.txt'
+  try { return decodeURIComponent(name) } catch { return name }
+}
+
 export function parseLanguageText(text: string): LanguageEntry[] {
   const entries: LanguageEntry[] = []
   const normalized = text.replace(/^\uFEFF/, '')
@@ -191,8 +196,23 @@ export class LanguageStore {
   }
 
   async syncSource(id: string, inputUrl: string): Promise<LanguageSource> {
-    await this.getSource(id)
-    const requestedUrl = normalizeUrl(inputUrl)
+    return this.downloadSource(id, { inputUrl })
+  }
+
+  async syncForReview(id: string, authorize: () => void) {
+    const updated = await this.downloadSource(id, { authorize })
+    return { cacheTime: updated.lastSyncedAt, entryCount: updated.entryCount }
+  }
+
+  private async downloadSource(id: string, options: { inputUrl: string } | { authorize: () => void }): Promise<LanguageSource> {
+    const initial = await this.getSource(id)
+    const requestedUrl = normalizeUrl('inputUrl' in options ? options.inputUrl : initial.url)
+    if ('authorize' in options) {
+      options.authorize()
+      if ((initial.fileName || initial.title) !== 'zh_CN.txt' || sourceFileName(requestedUrl) !== 'zh_CN.txt') {
+        throw new AppError(503, 'REVIEW_SYNC_CONFIG', '请联系发起人检查简体中文配置')
+      }
+    }
     const startedAt = Date.now()
     const retryAfterMs = Math.max(0, LANGUAGE_SYNC_COOLDOWN_MS - (startedAt - (this.syncStartedAt.get(id) ?? 0)))
     if (this.activeSyncs.has(id) || retryAfterMs > 0) {
@@ -220,22 +240,29 @@ export class LanguageStore {
       if (!entries.length) throw new AppError(422, 'LANGUAGE_FILE_EMPTY', '文件中没有找到有效的 key=内容 条目')
 
       const finalUrl = normalizeUrl(response.url || requestedUrl.toString())
-      const rawFileName = basename(finalUrl.pathname)
-      let fileName = rawFileName || 'language.txt'
-      try { fileName = decodeURIComponent(fileName) } catch { /* 保留服务器返回的原始文件名 */ }
+      const fileName = sourceFileName(finalUrl)
+      if ('authorize' in options) {
+        // Recheck both the grant and the source after the download, without blocking review saves.
+        const current = await this.getSource(id)
+        options.authorize()
+        if (fileName !== 'zh_CN.txt' || current.url !== initial.url || current.fileName !== initial.fileName || current.title !== initial.title) {
+          throw new AppError(503, 'REVIEW_SYNC_CONFIG', '请联系发起人检查简体中文配置')
+        }
+      }
       const syncedAt = now()
       await atomicWrite(this.cachePath(id), text)
       this.parsedCache.set(id, { updatedAt: syncedAt, entries })
+      const metadata = { cachedUrl: requestedUrl.toString(), lastSyncedAt: syncedAt, updatedAt: syncedAt, entryCount: entries.length }
+      if ('authorize' in options) {
+        // A reviewer can refresh cache metadata only. The owner's settings and favorites stay private.
+        return await this.updateSource(id, source => ({ ...source, ...metadata, revision: source.revision + 1 }))
+      }
       const entryMap = new Map(entries.map((entry) => [entry.key, entry.content]))
       return await this.updateSource(id, (source) => ({
-        ...source,
+        ...source, ...metadata,
         title: fileName,
         url: requestedUrl.toString(),
-        cachedUrl: requestedUrl.toString(),
         fileName,
-        lastSyncedAt: syncedAt,
-        updatedAt: syncedAt,
-        entryCount: entries.length,
         revision: source.revision + 1,
         favorites: source.favorites.map((favorite) => ({ ...favorite, content: entryMap.get(favorite.key) ?? favorite.content })),
       }))
@@ -255,6 +282,44 @@ export class LanguageStore {
     const entries = parseLanguageText(await readFile(path, 'utf8'))
     this.parsedCache.set(id, { updatedAt: source.lastSyncedAt ?? source.updatedAt, entries })
     return entries
+  }
+
+  async lookupKeys(id: string, keys: ReadonlySet<string>): Promise<Map<string, string>> {
+    const result = new Map<string, string>()
+    for (const entry of await this.entries(id)) {
+      if (keys.has(entry.key)) result.set(entry.key, entry.content)
+    }
+    return result
+  }
+
+  async searchForReview(id: string, search: string, options: { mode: LanguageSearchMode, page: number } | { exact: boolean }) {
+    const needle = search.trim().toLocaleLowerCase()
+    if (!needle) throw new AppError(400, 'LANGUAGE_SEARCH_REQUIRED', '请输入要搜索的 key 或文案')
+    const source = await this.getSource(id)
+    const entries = await this.entries(id)
+    if (!source.lastSyncedAt || !entries.length) {
+      throw new AppError(503, 'LANGUAGE_CACHE_UNAVAILABLE', '中文多语言缓存尚未同步，请稍后重试')
+    }
+    if ('mode' in options) return paginateLanguageEntries(entries, search, options.page, options.mode)
+
+    // Older shared pages expect the original ranked shortlist instead of a page.
+    const { exact } = options
+    const limit = 12
+    const matches: LanguageEntry[][] = [[], [], []]
+    for (const entry of entries) {
+      const key = entry.key.toLocaleLowerCase()
+      const content = entry.content.toLocaleLowerCase()
+      if (key === needle || content === needle) {
+        matches[0].push(entry)
+        if (matches[0].length > limit) break
+      } else if (!exact && (key.startsWith(needle) || content.startsWith(needle))) {
+        if (matches[1].length <= limit) matches[1].push(entry)
+      } else if (!exact && matches[2].length <= limit && (key.includes(needle) || content.includes(needle))) {
+        matches[2].push(entry)
+      }
+    }
+    const ranked = matches.flat()
+    return { entries: ranked.slice(0, limit), more: ranked.length > limit }
   }
 
   async searchEntries(id: string, search: string, page: number, mode: LanguageSearchMode): Promise<LanguageEntryPage> {
